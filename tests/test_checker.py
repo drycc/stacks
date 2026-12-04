@@ -422,6 +422,28 @@ class MountpointS3TagPatternTest(unittest.TestCase):
                 self.assertIsNone(re.fullmatch(self.pattern, tag))
 
 
+class WalGTagPatternTest(unittest.TestCase):
+    """wal-g upstream tags are three-component semver (v3.0.11), with
+    rc suffixed tags for pre-releases (v2.0.2-rc1). The old pattern
+    "^v[0-9]{1,}\\.[0-9]{1,}\\.?[0-9]{0}$" only matched two-component
+    tags with an optional trailing dot ("v1.1" / "v1.1."), because
+    [0-9]{0} matches the empty string, so no wal-g tag ever matched
+    and discovery always returned nothing."""
+
+    def setUp(self):
+        self.pattern = checker.repo_info_table["wal-g"]["match"]
+
+    def test_matches_stable_wal_g_tags(self):
+        for tag in ["v2.0.0", "v2.0.1", "v3.0.9", "v3.0.10", "v3.0.11"]:
+            with self.subTest(tag=tag):
+                self.assertIsNotNone(re.fullmatch(self.pattern, tag))
+
+    def test_rejects_rc_and_malformed_tags(self):
+        for tag in ["v2.0.2-rc1", "v3.0.10.", "v1.1", "3.0.10", "v3.0"]:
+            with self.subTest(tag=tag):
+                self.assertIsNone(re.fullmatch(self.pattern, tag))
+
+
 class VersionSeriesTest(unittest.TestCase):
     """The retention series drops only the final dot-separated component,
     so independently maintained tracks each get their own newest-N window."""

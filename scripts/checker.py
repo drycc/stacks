@@ -288,7 +288,7 @@ repo_info_table = {
         "name": "wal-g",
         "type": "github",
         "owner": "wal-g",
-        "match": r"^v[0-9]{1,}\.[0-9]{1,}\.?[0-9]{0}$",
+        "match": r"^v[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
     },
     "yj": {
         "name": "yj",

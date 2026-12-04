@@ -254,73 +254,16 @@ test_redis_cleanup_allows_sudo_removal() {
   rm -rf "${root}"
 }
 
-test_mysql_strips_only_installed_elf_binaries() {
-  local root rc
-  root="$(mktemp -d)"
-  CASE_ROOT="${root}"
-  mkdir -p "${root}/bin"
-  cp /bin/true "${root}/bin/mysqld"
-  printf '#!/bin/sh\n' > "${root}/bin/mysql_tzinfo_to_sql"
-  chmod +x "${root}/bin/mysql_tzinfo_to_sql"
-  (
-    function . {
-      if [ "${1:-}" = "/usr/bin/stack-utils" ]; then
-        :
-      else
-        builtin . "$@"
-      fi
-    }
-    build-stack() { :; }
-    . "${SCRIPT_DIR}/stacks/mysql/build.sh"
-    strip() {
-      printf '%s\n' "$1" >> "${CASE_ROOT}/strip-commands"
-    }
-    # lz4_decompress is intentionally absent, as in the MySQL 26.10 build.
-    strip-mysql-binaries "${CASE_ROOT}/bin"
-  ) > "${root}/out.log" 2>&1
-  rc=$?
-  if [ "${rc}" -ne 0 ]; then
-    echo "  stripping installed MySQL binaries failed" >&2
-    cat "${root}/out.log" >&2
-  elif [ ! -f "${root}/strip-commands" ] || \
-      [ "$(cat "${root}/strip-commands")" != "${root}/bin/mysqld" ]; then
-    echo "  expected only the installed ELF binary to be stripped" >&2
-    cat "${root}/strip-commands" >&2 2>/dev/null || true
+test_mysql_has_no_local_strip_logic() {
+  # strip-mysql-binaries was removed: the central strip-stack-payload in
+  # build-stack strips the packaged payload, so mysql/build.sh must not
+  # grow local strip logic again.
+  local rc=0
+  if grep -nE 'strip(-mysql-binaries)?[ (]' "${SCRIPT_DIR}/stacks/mysql/build.sh"; then
+    echo "  mysql/build.sh still contains local strip logic" >&2
     rc=1
   fi
-  report "mysql strips only installed ELF binaries" "${rc}"
-  rm -rf "${root}"
-}
-
-test_mysql_preserves_strip_failure_status() {
-  local root rc
-  root="$(mktemp -d)"
-  CASE_ROOT="${root}"
-  mkdir -p "${root}/bin"
-  cp /bin/true "${root}/bin/mysqld"
-  (
-    function . {
-      if [ "${1:-}" = "/usr/bin/stack-utils" ]; then
-        :
-      else
-        builtin . "$@"
-      fi
-    }
-    build-stack() { :; }
-    . "${SCRIPT_DIR}/stacks/mysql/build.sh"
-    strip() { return 23; }
-    strip-mysql-binaries "${CASE_ROOT}/bin"
-  ) > "${root}/out.log" 2>&1
-  rc=$?
-  if [ "${rc}" -ne 23 ]; then
-    echo "  expected strip status 23, got ${rc}" >&2
-    cat "${root}/out.log" >&2
-    rc=1
-  else
-    rc=0
-  fi
-  report "mysql preserves strip failure status" "${rc}"
-  rm -rf "${root}"
+  report "mysql has no local strip logic" "${rc}"
 }
 
 test_mongodb_exporter_builds_from_source() {
@@ -1050,8 +993,7 @@ main() {
   test_kvrocks_installs_dependencies_with_stack_helper
   test_redis_retries_transient_module_bootstrap_failures
   test_redis_cleanup_allows_sudo_removal
-  test_mysql_strips_only_installed_elf_binaries
-  test_mysql_preserves_strip_failure_status
+  test_mysql_has_no_local_strip_logic
   test_mongodb_exporter_builds_from_source
   test_mongodb6_amd64_uses_published_ubuntu_archive
   test_mongodb5_is_rejected_before_download

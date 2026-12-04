@@ -3,16 +3,6 @@
 # Load stack utils
 . /usr/bin/stack-utils
 
-# Strip installed ELF programs; optional utilities vary by MySQL release.
-function strip-mysql-binaries() {
-  local bin_dir="${1:?bin dir is required}" binary
-  for binary in "${bin_dir}"/*; do
-    if [ -f "${binary}" ] && file --brief "${binary}" | grep -q '^ELF '; then
-      strip "${binary}" || return
-    fi
-  done
-}
-
 # Implement build function
 function build() {
   generate-stack-path
@@ -56,7 +46,6 @@ function build() {
   make  --jobs=$numcpu
   make  install --jobs=$numcpu
   make  clean
-  strip-mysql-binaries /opt/drycc/mysql/bin
 
   # remove mysql test dir
   rm -rf /opt/drycc/mysql/mysql-test

@@ -84,6 +84,12 @@ repo_info_table = {
         "owner": "golang",
         "match": r"^go[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
     },
+    "geesefs": {
+        "name": "geesefs",
+        "type": "github",
+        "owner": "yandex-cloud",
+        "match": r"^v[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
+    },
     "gosu": {
         "name": "gosu",
         "type": "github",
@@ -409,6 +415,12 @@ repo_info_table = {
         "name": "mongodb_exporter",
         "type": "github",
         "owner": "percona",
+        "match": r"^v[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
+    },
+    "mountpoint-s3": {
+        "name": "mountpoint-s3",
+        "type": "github",
+        "owner": "awslabs",
         "match": r"^v[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
     },
     "clickhouse": {

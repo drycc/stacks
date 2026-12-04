@@ -400,6 +400,28 @@ class JqTagPatternTest(unittest.TestCase):
                 self.assertIsNone(re.fullmatch(self.pattern, tag))
 
 
+class MountpointS3TagPatternTest(unittest.TestCase):
+    """mountpoint-s3 publishes two tag styles per release: v1.25.0 and
+    mountpoint-s3-1.25.0, both pointing at the same commit. Only the
+    v-style tag may match: normalize_version stops its prefix strip at
+    the first digit, so "mountpoint-s3-1.25.0" would normalize to the
+    wrong version "3.1.25.0". The release binaries are published under
+    the v-tag version on s3.amazonaws.com/mountpoint-s3-release."""
+
+    def setUp(self):
+        self.pattern = checker.repo_info_table["mountpoint-s3"]["match"]
+
+    def test_matches_stable_v_tags(self):
+        for tag in ["v1.0.0", "v1.22.3", "v1.25.0"]:
+            with self.subTest(tag=tag):
+                self.assertIsNotNone(re.fullmatch(self.pattern, tag))
+
+    def test_rejects_prefixed_and_unstable_tags(self):
+        for tag in ["mountpoint-s3-1.25.0", "1.25.0", "v1.25.0-rc1"]:
+            with self.subTest(tag=tag):
+                self.assertIsNone(re.fullmatch(self.pattern, tag))
+
+
 class VersionSeriesTest(unittest.TestCase):
     """The retention series drops only the final dot-separated component,
     so independently maintained tracks each get their own newest-N window."""

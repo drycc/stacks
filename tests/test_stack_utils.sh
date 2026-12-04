@@ -66,6 +66,23 @@ mock_packaging() {
   generate-stack-package() { touch "${CASE_ROOT}/pkg.called"; }
 }
 
+# Replace file/strip with recorders so the strip selection can be observed
+# without real ELF fixtures. Must run after setup_case.
+mock_strippers() {
+  file() {
+    case "$2" in
+      *bin/teststack) echo 'ELF 64-bit LSB pie executable, x86-64' ;;
+      *lib/libdemo.so) echo 'ELF 64-bit LSB shared object, x86-64' ;;
+      *lib/rel.o) echo 'ELF 64-bit LSB relocatable, x86-64' ;;
+      *lib/libdemo.a) echo 'current ar archive' ;;
+      *) echo 'POSIX shell script, ASCII text executable' ;;
+    esac
+  }
+  strip() {
+    printf '%s\n' "$1" >> "${CASE_ROOT}/strip-commands"
+  }
+}
+
 # A payload containing only profile.d and empty directories must be rejected.
 test_scaffold_only_payload_is_rejected() {
   local root rc=0
@@ -232,6 +249,97 @@ test_valid_build_still_packages() {
   report "valid build still packages" "${rc}"
 }
 
+# strip-stack-payload must strip ELF executables and shared objects under
+# DATA_DIR, and skip ELF relocatable objects (strip removes the symbol
+# table later linking needs), static archives, scripts and symlinks.
+test_strip_stack_payload_strips_only_elf_payloads() {
+  local root rc=0
+  root="$(mktemp -d)"
+  make_scaffold "${root}"
+  CASE_ROOT="${root}"
+  (
+    setup_case
+    mock_strippers
+    mkdir -p "${DATA_DIR}/lib"
+    echo payload > "${DATA_DIR}/bin/teststack"
+    echo payload > "${DATA_DIR}/lib/libdemo.so"
+    echo payload > "${DATA_DIR}/lib/rel.o"
+    echo payload > "${DATA_DIR}/lib/libdemo.a"
+    echo payload > "${DATA_DIR}/bin/helper"
+    strip-stack-payload || {
+      echo "  strip-stack-payload failed on a mixed payload" >&2
+      exit 1
+    }
+    printf '%s\n%s\n' \
+      "${DATA_DIR}/bin/teststack" \
+      "${DATA_DIR}/lib/libdemo.so" | sort > "${CASE_ROOT}/expected"
+    if ! diff -u "${CASE_ROOT}/expected" <(sort "${CASE_ROOT}/strip-commands"); then
+      echo "  strip selection was not ELF executables and shared objects only" >&2
+      exit 1
+    fi
+    exit 0
+  ) || rc=$?
+  rm -rf "${root}"
+  report "strip-stack-payload strips only ELF executables and shared objects" "${rc}"
+}
+
+# A strip failure must abort the build before packaging, mirroring the
+# validate-stack-data guard.
+test_strip_failure_aborts_packaging() {
+  local root rc=0
+  root="$(mktemp -d)"
+  make_scaffold "${root}"
+  CASE_ROOT="${root}"
+  (
+    setup_case
+    mock_packaging
+    mock_strippers
+    strip() { return 23; }
+    build() { echo payload > "${DATA_DIR}/bin/teststack"; }
+    build-stack "${CASE_ROOT}/dist"
+  ) > "${root}/out.log" 2>&1
+  rc=$?
+  if [ "${rc}" -eq 0 ]; then
+    echo "  build-stack exited 0 after a strip failure" >&2
+    report "strip failure aborts packaging" 1
+  elif [ -e "${root}/pkg.called" ]; then
+    echo "  generate-stack-package ran despite the strip failure" >&2
+    report "strip failure aborts packaging" 1
+  else
+    report "strip failure aborts packaging" 0
+  fi
+  rm -rf "${root}"
+}
+
+# A valid build must run the payload strip as part of build-stack.
+test_valid_build_strips_payload() {
+  local root rc=0
+  root="$(mktemp -d)"
+  make_scaffold "${root}"
+  CASE_ROOT="${root}"
+  (
+    setup_case
+    mock_packaging
+    mock_strippers
+    build() { echo payload > "${DATA_DIR}/bin/teststack"; }
+    build-stack "${CASE_ROOT}/dist" || {
+      echo "  build-stack failed for a valid build" >&2
+      exit 1
+    }
+    grep -Fqx "${DATA_DIR}/bin/teststack" "${CASE_ROOT}/strip-commands" || {
+      echo "  build-stack did not strip the payload binary" >&2
+      exit 1
+    }
+    [ -e "${CASE_ROOT}/pkg.called" ] || {
+      echo "  generate-stack-package was not called for a valid build" >&2
+      exit 1
+    }
+    exit 0
+  ) || rc=$?
+  rm -rf "${root}"
+  report "valid build strips the payload" "${rc}"
+}
+
 main() {
   test_scaffold_only_payload_is_rejected
   test_scaffold_only_build_is_rejected
@@ -240,6 +348,9 @@ main() {
   test_payload_outside_bin_is_accepted
   test_symlink_payload_is_accepted
   test_valid_build_still_packages
+  test_strip_stack_payload_strips_only_elf_payloads
+  test_strip_failure_aborts_packaging
+  test_valid_build_strips_payload
 
   echo
   echo "${passed} passed, ${failed} failed"

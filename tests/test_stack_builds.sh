@@ -850,7 +850,6 @@ test_node_exporter_retries_until_archive_is_valid() {
       }
       build-stack() { build "$@"; }
       generate-stack-path() { :; }
-      upx() { :; }
       sleep() { :; }
       curl() {
         local output="" count

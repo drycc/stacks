@@ -23,8 +23,6 @@ function build() {
   mv ./tmp/vmselect-prod "${BIN_DIR}"/vmselect
   mv ./tmp/vmstorage-prod "${BIN_DIR}"/vmstorage
   rm  -rf ./tmp
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

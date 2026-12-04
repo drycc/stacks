@@ -38,9 +38,6 @@ function build() {
   rm -rf kvrocks-controller kvrocks-${STACK_VERSION}
 
   chmod +x "${BIN_DIR}"/*
-
-  # upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

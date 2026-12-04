@@ -66,6 +66,24 @@ function generate-stack-dependencies() {
   sort ${META_DIR}/dependencies -u -o ${META_DIR}/dependencies
 }
 
+function strip-stack-payload() {
+  # Strip every ELF executable and shared object under DATA_DIR before
+  # packaging; strip removes only the symbol table and debug sections,
+  # never the dynamic symbols the runtime loader needs, so payload
+  # behaviour is unchanged. Relocatable objects (later linking needs
+  # their symbol tables), static archives, scripts and symlinks are
+  # skipped via their file(1) types.
+  local path file_type
+  while IFS= read -r -d '' path; do
+    file_type=$(file --brief "${path}")
+    case "${file_type}" in
+      "ELF "*executable*|"ELF "*"shared object"*)
+        strip "${path}" || return 1
+        ;;
+    esac
+  done < <(find "${DATA_DIR}" -type f -print0)
+}
+
 function source-stack-path() {
   . "${PROFILE_DIR}"/"${STACK_NAME}".sh
 }
@@ -75,6 +93,7 @@ function build-stack() {
   build
   validate-stack-data || exit 1
   generate-stack-dependencies
+  strip-stack-payload || exit 1
   generate-stack-package "$1"
 }
 

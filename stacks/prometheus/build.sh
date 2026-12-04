@@ -13,8 +13,6 @@ function build() {
   mv ./prometheus-${STACK_VERSION}.linux-${OS_ARCH}/promtool "${BIN_DIR}"
   mv ./prometheus-${STACK_VERSION}.linux-${OS_ARCH}/prometheus "${BIN_DIR}"
   rm  -rf ./prometheus-${STACK_VERSION}.linux-${OS_ARCH}
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

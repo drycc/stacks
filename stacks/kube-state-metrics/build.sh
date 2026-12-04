@@ -17,8 +17,6 @@ function build() {
   mkdir -p "${BIN_DIR}"
   mv ./kube-state-metrics "${BIN_DIR}"
   cd .. && rm -rf kube-state-metrics-${STACK_VERSION}
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

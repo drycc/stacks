@@ -14,9 +14,6 @@ function build() {
   cp quickwit-v${STACK_VERSION}/quickwit "${BIN_DIR}"
   cp -rf quickwit-v${STACK_VERSION}/config "${DATA_DIR}"
   rm -rf quickwit-v${STACK_VERSION}
-
-  # upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

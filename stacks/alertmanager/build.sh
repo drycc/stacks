@@ -13,8 +13,6 @@ function build() {
   mv ./alertmanager-${STACK_VERSION}.linux-${OS_ARCH}/alertmanager "${BIN_DIR}"
   mv ./alertmanager-${STACK_VERSION}.linux-${OS_ARCH}/amtool "${BIN_DIR}"
   rm  -rf ./alertmanager-${STACK_VERSION}.linux-${OS_ARCH}
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

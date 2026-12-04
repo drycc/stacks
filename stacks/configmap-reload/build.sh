@@ -16,9 +16,6 @@ function build() {
   BIN_DIR="${DATA_DIR}"/bin
   mkdir -p "${BIN_DIR}"
   mv out/configmap-reload "${BIN_DIR}"
-
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

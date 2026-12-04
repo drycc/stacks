@@ -25,8 +25,6 @@ function build() {
   mkdir -p "${BIN_DIR}"
   mv ./node_exporter-${STACK_VERSION}.linux-${OS_ARCH}/node_exporter "${BIN_DIR}"
   rm -rf ./node_exporter-${STACK_VERSION}.linux-${OS_ARCH} node_exporter.tar.gz
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

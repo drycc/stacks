@@ -12,8 +12,6 @@ function build() {
   mkdir -p "${BIN_DIR}"
   mv otelcol-contrib "${BIN_DIR}"/otelcol
   rm  -rf README.md
-  #upx
-  upx --lzma --best "${BIN_DIR}"/*
 }
 
 # call build stack

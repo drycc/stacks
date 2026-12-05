@@ -988,6 +988,94 @@ test_clickhouse_build_has_no_stale_workspace_lookup() {
   rm -rf "${root}"
 }
 
+test_wal_g_installs_prebuilt_pg_release_binary() {
+  # wal-g source builds are broken: go mod download cannot extract the
+  # mongo-tools testdata whose file name exceeds the 255-byte NAME_MAX.
+  # The build must install the upstream prebuilt PG release binary with
+  # the correct arch mapping (arm64 assets are named aarch64) instead of
+  # cloning and building the tagged source.
+  local root rc arch expected_arch
+  rc=0
+  for arch in amd64 arm64; do
+    if [ "${arch}" = "amd64" ]; then expected_arch="amd64"; else expected_arch="aarch64"; fi
+    root="$(mktemp -d)"
+    CASE_ROOT="${root}"
+    DATA_DIR="${root}/data"
+    STACK_VERSION="3.0.10"
+    OS_ARCH="${arch}"
+    mkdir -p "${DATA_DIR}/bin"
+    (
+      set -e
+      cd "${root}"
+      function . {
+        if [ "${1:-}" = "/usr/bin/stack-utils" ]; then
+          :
+        else
+          builtin . "$@"
+        fi
+      }
+      build-stack() { build "$@"; }
+      generate-stack-path() { :; }
+      install-packages() {
+        printf 'install-packages %s\n' "$*" >> "${CASE_ROOT}/commands"
+      }
+      install-stack() {
+        printf 'install-stack %s\n' "$*" >> "${CASE_ROOT}/commands"
+      }
+      git() {
+        printf 'git %s\n' "$*" >> "${CASE_ROOT}/commands"
+        exit 99
+      }
+      make() {
+        printf 'make %s\n' "$*" >> "${CASE_ROOT}/commands"
+        exit 99
+      }
+      curl() {
+        local output="" url="${*: -1}"
+        printf 'curl %s\n' "$*" >> "${CASE_ROOT}/commands"
+        while [ "$#" -gt 0 ]; do
+          if [ "$1" = "-o" ]; then output="$2"; shift 2; else shift; fi
+        done
+        printf 'fake-archive\n' > "${output}"
+      }
+      tar() {
+        printf 'tar %s\n' "$*" >> "${CASE_ROOT}/commands"
+        : > "wal-g-pg-24.04-${expected_arch}"
+      }
+      mv() {
+        printf 'mv %s\n' "$*" >> "${CASE_ROOT}/commands"
+        printf 'wal-g-payload\n' > "$2"
+      }
+      rm() {
+        printf 'rm %s\n' "$*" >> "${CASE_ROOT}/commands"
+      }
+      . "${SCRIPT_DIR}/stacks/wal-g/build.sh" "${root}/dist"
+    ) > "${root}/out.log" 2>&1
+    case_rc=$?
+    if [ "${case_rc}" -ne 0 ]; then
+      echo "  wal-g ${arch} prebuilt build failed" >&2
+      cat "${root}/out.log" >&2
+      rc=1
+    elif ! grep -Fqx "curl -fsSL -o wal-g.tar.gz https://github.com/wal-g/wal-g/releases/download/v3.0.10/wal-g-pg-24.04-${expected_arch}.tar.gz" "${root}/commands"; then
+      echo "  wal-g ${arch} did not download the ${expected_arch} PG release archive" >&2
+      cat "${root}/commands" >&2
+      rc=1
+    elif ! grep -Fqx "mv wal-g-pg-24.04-${expected_arch} ${root}/data/bin/wal-g" "${root}/commands"; then
+      echo "  wal-g ${arch} did not install the extracted binary into the payload" >&2
+      cat "${root}/commands" >&2
+      rc=1
+    elif grep -qE '^(git|make) ' "${root}/commands"; then
+      echo "  wal-g ${arch} still builds from source" >&2
+      rc=1
+    elif [ ! -f "${root}/data/bin/wal-g" ]; then
+      echo "  wal-g ${arch} payload binary is missing" >&2
+      rc=1
+    fi
+    rm -rf "${root}"
+  done
+  report "wal-g installs the prebuilt PG release binary per arch" "${rc}"
+}
+
 main() {
   test_mysql_installs_webauthn_build_dependency
   test_kvrocks_installs_dependencies_with_stack_helper
@@ -1006,6 +1094,7 @@ main() {
   test_pack_build_keeps_tagged_go_dependencies
   test_haproxy_builds_stable_source_with_production_features
   test_clickhouse_build_has_no_stale_workspace_lookup
+  test_wal_g_installs_prebuilt_pg_release_binary
 
   echo
   echo "${passed} passed, ${failed} failed"

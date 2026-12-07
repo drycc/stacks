@@ -957,6 +957,58 @@ make install ${options} PREFIX=${root}/data"
   rm -rf "${root}"
 }
 
+test_nginx_builds_source_over_https_in_parallel() {
+  local root rc expected_commands expected_configure
+  root="$(mktemp -d)"
+  CASE_ROOT="${root}"
+  STACK_VERSION="1.31.10"
+  export CASE_ROOT STACK_VERSION
+  cat > "${root}/configure" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" > "${CASE_ROOT}/configure-args"
+exit 0
+EOF
+  chmod +x "${root}/configure"
+  (
+    set -e
+    cd "${root}"
+    nproc() { printf '4\n'; }
+    curl() {
+      printf 'curl %s\n' "$*" >> "${CASE_ROOT}/commands"
+    }
+    tar() {
+      printf 'tar %s\n' "$*" >> "${CASE_ROOT}/commands"
+    }
+    cd() { :; }
+    make() {
+      printf 'make %s\n' "$*" >> "${CASE_ROOT}/commands"
+    }
+    rm() {
+      printf 'rm %s\n' "$*" >> "${CASE_ROOT}/commands"
+    }
+    . "${SCRIPT_DIR}/stacks/nginx/make.sh"
+  ) > "${root}/out.log" 2>&1
+  rc=$?
+  expected_commands='curl -fsSL -o nginx.tar.gz https://nginx.org/download/nginx-1.31.10.tar.gz
+tar -xzf nginx.tar.gz
+make -j 4
+make install
+rm -rf /workspace/nginx.tar.gz /workspace/nginx-1.31.10'
+  expected_configure='--prefix=/opt/drycc/nginx --with-threads --with-file-aio --with-http_realip_module --with-http_ssl_module --with-http_v2_module --with-pcre-jit --with-http_auth_request_module'
+  if [ "${rc}" -ne 0 ]; then
+    echo "  nginx source build failed" >&2
+    cat "${root}/out.log" >&2
+  elif ! diff -u <(printf '%s\n' "${expected_commands}") "${root}/commands"; then
+    echo "  nginx used unexpected download or build commands" >&2
+    rc=1
+  elif ! diff -u <(printf '%s\n' "${expected_configure}") "${root}/configure-args"; then
+    echo "  nginx configure lost production modules" >&2
+    rc=1
+  fi
+  report "nginx downloads over https and builds in parallel" "${rc}"
+  rm -rf "${root}"
+}
+
 test_clickhouse_build_has_no_stale_workspace_lookup() {
   local root rc
   root="$(mktemp -d)"
@@ -1093,6 +1145,7 @@ main() {
   test_node_exporter_retries_until_archive_is_valid
   test_pack_build_keeps_tagged_go_dependencies
   test_haproxy_builds_stable_source_with_production_features
+  test_nginx_builds_source_over_https_in_parallel
   test_clickhouse_build_has_no_stale_workspace_lookup
   test_wal_g_installs_prebuilt_pg_release_binary
 

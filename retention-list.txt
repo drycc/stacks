@@ -5,6 +5,9 @@
 
 go
 java
+# The php buildpack in drycc/pack-images installs nginx from its buildplan,
+# which the Dockerfile scan cannot see, so protect the whole stack here.
+nginx
 node
 php
 python

@@ -153,7 +153,7 @@ class RetentionListParseTest(unittest.TestCase):
 
     def test_default_retention_list_file_is_valid(self):
         stacks, _ = cleaner.load_retention_list(cleaner.DEFAULT_RETENTION_LIST)
-        self.assertTrue({"go", "java", "node", "php", "python", "ruby", "rust"} <= stacks)
+        self.assertTrue({"go", "java", "nginx", "node", "php", "python", "ruby", "rust"} <= stacks)
 
 
 class RetentionGroupsTest(unittest.TestCase):

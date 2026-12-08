@@ -65,7 +65,7 @@ RUN install-packages \
         default-libmysqlclient-dev; \
 	python3 -m venv /usr/local/python
 
-ENV PATH "/usr/local/python/bin:${PATH}"
+ENV PATH="/usr/local/python/bin:${PATH}"
 
 ADD requirements.txt /tmp/requirements.txt
 

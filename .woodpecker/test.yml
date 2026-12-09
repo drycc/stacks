@@ -13,3 +13,7 @@ steps:
   environment:
     CODENAME:
       from_secret: codename
+    DEV_REGISTRY:
+      from_secret: dev_registry
+    DRYCC_REGISTRY:
+      from_secret: drycc_registry

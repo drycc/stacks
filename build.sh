@@ -2,7 +2,6 @@
 set -e
 set -u
 # Build a base image
-DRYCC_REGISTRY=${DRYCC_REGISTRY:-${DEV_REGISTRY:-registry.drycc.cc}}
 
 # make sure we are in this dir
 # (BASH_SOURCE works both when executed and when sourced by the tests)
@@ -12,6 +11,10 @@ DIST_DIR="${CURRENT_DIR}"/_dist
 
 # codename
 CODENAME="${CODENAME:?codename is required}"
+# build/dev registry (CI-injected, never defaulted)
+: "${DEV_REGISTRY:?DEV_REGISTRY must be set by Woodpecker; no default is allowed}"
+# publication registry (CI-injected, never defaulted)
+: "${DRYCC_REGISTRY:?DRYCC_REGISTRY must be set (publication destination)}"
 # buildpack-dep image name
 BUILDPACK_DEP_IMAGE="${DRYCC_REGISTRY}"/drycc/buildpack-dep:"${CODENAME}"
 
@@ -21,7 +24,7 @@ function create-buildpack-dep {
     return 0
   fi
   # build buildpack-dep image
-  podman build --pull -f "${CURRENT_DIR}"/Dockerfile --build-arg CODENAME="${CODENAME}" --build-arg DRYCC_REGISTRY="${DRYCC_REGISTRY}" . -t "${BUILDPACK_DEP_IMAGE}"
+  podman build --pull -f "${CURRENT_DIR}"/Dockerfile --build-arg CODENAME="${CODENAME}" --build-arg DEV_REGISTRY="${DEV_REGISTRY}" . -t "${BUILDPACK_DEP_IMAGE}"
 }
 
 function test {

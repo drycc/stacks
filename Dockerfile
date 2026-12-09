@@ -1,6 +1,6 @@
 ARG CODENAME
-ARG DRYCC_REGISTRY
-FROM ${DRYCC_REGISTRY}/drycc/base:${CODENAME}
+ARG DEV_REGISTRY
+FROM ${DEV_REGISTRY}/drycc/base:${CODENAME}
 
 RUN install-packages \
         ca-certificates \

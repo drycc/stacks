@@ -206,7 +206,8 @@ EOF
   local rc=0
   (
     export CODENAME=debian-13
-    export DRYCC_REGISTRY=registry.drycc.cc
+    export DEV_REGISTRY=registry.example.test
+    export DRYCC_REGISTRY=registry.example.test
     export OSS_ENDPOINT=http://fake-oss
     export OSS_ACCESS_KEY_ID=fake-id
     export OSS_ACCESS_KEY_SECRET=fake-secret
@@ -260,7 +261,8 @@ run_publish() {
   make_fake_podman "${root}"
   (
     export CODENAME=debian-13
-    export DRYCC_REGISTRY=registry.drycc.cc
+    export DEV_REGISTRY=registry.example.test
+    export DRYCC_REGISTRY=registry.example.test
     export OSS_ENDPOINT=http://fake-oss
     export OSS_ACCESS_KEY_ID=fake-id
     export OSS_ACCESS_KEY_SECRET=fake-secret
@@ -412,7 +414,8 @@ test_reconcile_request_returns_the_underlying_command_status() {
   RESULT_ROOT="${root}"
   (
     export CODENAME=debian-13
-    export DRYCC_REGISTRY=registry.drycc.cc
+    export DEV_REGISTRY=registry.example.test
+    export DRYCC_REGISTRY=registry.example.test
     export GITHUB_TOKEN=fake-token
     export CI_COMMIT_SHA=1111111111111111111111111111111111111111
     export RECONCILE_TEST_STATE="${root}/state"
@@ -705,7 +708,8 @@ test_ci_test_uses_buildpack_image() {
   RESULT_ROOT="${root}"
   (
     export CODENAME=debian-13
-    export DRYCC_REGISTRY=registry.drycc.cc
+    export DEV_REGISTRY=registry.example.test
+    export DRYCC_REGISTRY=registry.example.test
     export RECONCILE_TEST_STATE="${root}/state"
     export PATH="${root}/bin:${PATH}"
     bash "${REPO}/build.sh" test
@@ -737,6 +741,8 @@ test_run_logged_appends_and_returns_the_command_status() {
   printf 'existing-entry\n' > "${root}/command.log"
   (
     export CODENAME=debian-13
+    export DEV_REGISTRY=registry.example.test
+    export DRYCC_REGISTRY=registry.example.test
     # shellcheck source=/dev/null
     . "${REPO}/build.sh"
     if run_logged "${root}/command.log" bash -c \

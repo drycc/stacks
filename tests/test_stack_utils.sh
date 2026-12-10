@@ -83,6 +83,36 @@ mock_strippers() {
   }
 }
 
+# Replace file/strip with recorders whose file(1) types mimic a go-style
+# payload: a host-arch binary plus foreign-architecture ELF test fixtures
+# shipped inside src/**/testdata. The host machine string follows OS_ARCH so
+# each case can simulate either buildfarm arch. Must run after setup_case
+# (and after the case overrides OS_ARCH).
+mock_go_strippers() {
+  file() {
+    case "$2" in
+      *bin/teststack)
+        case "${OS_ARCH}" in
+          arm64) echo 'ELF 64-bit LSB pie executable, ARM aarch64' ;;
+          *) echo 'ELF 64-bit LSB pie executable, x86-64' ;;
+        esac
+        ;;
+      *src/debug/elf/testdata/gcc-riscv64-linux-exec)
+        echo 'ELF 64-bit LSB executable, UCB RISC-V, version 1 (SYSV), statically linked, stripped'
+        ;;
+      *src/runtime/pprof/testdata/test64be)
+        echo 'ELF 64-bit MSB executable, 64-bit PowerPC, version 1 (SYSV), statically linked, stripped'
+        ;;
+      *)
+        echo 'ASCII text'
+        ;;
+    esac
+  }
+  strip() {
+    printf '%s\n' "$1" >> "${CASE_ROOT}/strip-commands"
+  }
+}
+
 # A payload containing only profile.d and empty directories must be rejected.
 test_scaffold_only_payload_is_rejected() {
   local root rc=0
@@ -259,6 +289,7 @@ test_strip_stack_payload_strips_only_elf_payloads() {
   CASE_ROOT="${root}"
   (
     setup_case
+    export OS_ARCH=amd64  # mock_strippers reports x86-64 machine strings
     mock_strippers
     mkdir -p "${DATA_DIR}/lib"
     echo payload > "${DATA_DIR}/bin/teststack"
@@ -292,6 +323,7 @@ test_strip_failure_aborts_packaging() {
   CASE_ROOT="${root}"
   (
     setup_case
+    export OS_ARCH=amd64  # mock_strippers reports x86-64 machine strings
     mock_packaging
     mock_strippers
     strip() { return 23; }
@@ -319,6 +351,7 @@ test_valid_build_strips_payload() {
   CASE_ROOT="${root}"
   (
     setup_case
+    export OS_ARCH=amd64  # mock_strippers reports x86-64 machine strings
     mock_packaging
     mock_strippers
     build() { echo payload > "${DATA_DIR}/bin/teststack"; }
@@ -340,6 +373,108 @@ test_valid_build_strips_payload() {
   report "valid build strips the payload" "${rc}"
 }
 
+# Foreign-architecture ELF fixtures (go ships riscv64/ppc64be test binaries
+# inside src/**/testdata) are payload data, not host binaries: the native
+# strip cannot parse them, so the selection must skip them instead of
+# failing the whole build.
+test_strip_stack_payload_skips_foreign_arch_elf() {
+  local root rc=0
+  root="$(mktemp -d)"
+  make_scaffold "${root}"
+  CASE_ROOT="${root}"
+  (
+    setup_case
+    export OS_ARCH=amd64
+    mock_go_strippers
+    mkdir -p "${DATA_DIR}/src/debug/elf/testdata" "${DATA_DIR}/src/runtime/pprof/testdata"
+    echo payload > "${DATA_DIR}/bin/teststack"
+    echo payload > "${DATA_DIR}/src/debug/elf/testdata/gcc-riscv64-linux-exec"
+    echo payload > "${DATA_DIR}/src/runtime/pprof/testdata/test64be"
+    strip-stack-payload || {
+      echo "  strip-stack-payload failed on foreign-architecture ELF fixtures" >&2
+      exit 1
+    }
+    printf '%s\n' "${DATA_DIR}/bin/teststack" > "${CASE_ROOT}/expected"
+    if ! diff -u "${CASE_ROOT}/expected" "${CASE_ROOT}/strip-commands"; then
+      echo "  strip selection did not skip foreign-architecture ELF fixtures" >&2
+      exit 1
+    fi
+    exit 0
+  ) || rc=$?
+  rm -rf "${root}"
+  report "strip-stack-payload skips foreign-architecture ELF fixtures" "${rc}"
+}
+
+# arm64 hosts match the "ARM aarch64" machine string from file(1); foreign
+# fixtures must be skipped there too.
+test_strip_stack_payload_strips_arm64_host_elf() {
+  local root rc=0
+  root="$(mktemp -d)"
+  make_scaffold "${root}"
+  CASE_ROOT="${root}"
+  (
+    setup_case
+    export OS_ARCH=arm64
+    mock_go_strippers
+    mkdir -p "${DATA_DIR}/src/debug/elf/testdata" "${DATA_DIR}/src/runtime/pprof/testdata"
+    echo payload > "${DATA_DIR}/bin/teststack"
+    echo payload > "${DATA_DIR}/src/debug/elf/testdata/gcc-riscv64-linux-exec"
+    echo payload > "${DATA_DIR}/src/runtime/pprof/testdata/test64be"
+    strip-stack-payload || {
+      echo "  strip-stack-payload failed on an arm64 host payload" >&2
+      exit 1
+    }
+    printf '%s\n' "${DATA_DIR}/bin/teststack" > "${CASE_ROOT}/expected"
+    if ! diff -u "${CASE_ROOT}/expected" "${CASE_ROOT}/strip-commands"; then
+      echo "  arm64 strip selection did not skip foreign-architecture ELF fixtures" >&2
+      exit 1
+    fi
+    exit 0
+  ) || rc=$?
+  rm -rf "${root}"
+  report "strip-stack-payload strips arm64 host binaries, skips foreign ELF" "${rc}"
+}
+
+# A build whose payload contains foreign-architecture ELF fixtures (the
+# go@1.27.5 tag failure) must still complete, strip the host binary and
+# reach packaging.
+test_foreign_arch_fixture_build_still_packages() {
+  local root rc=0
+  root="$(mktemp -d)"
+  make_scaffold "${root}"
+  CASE_ROOT="${root}"
+  (
+    setup_case
+    export OS_ARCH=amd64
+    mock_packaging
+    mock_go_strippers
+    build() {
+      mkdir -p "${DATA_DIR}/src/debug/elf/testdata"
+      echo payload > "${DATA_DIR}/bin/teststack"
+      echo payload > "${DATA_DIR}/src/debug/elf/testdata/gcc-riscv64-linux-exec"
+    }
+    build-stack "${CASE_ROOT}/dist" || {
+      echo "  build-stack failed on a payload with foreign-architecture ELF fixtures" >&2
+      exit 1
+    }
+    [ -e "${CASE_ROOT}/pkg.called" ] || {
+      echo "  generate-stack-package was not called for the foreign-fixture build" >&2
+      exit 1
+    }
+    grep -Fqx "${DATA_DIR}/bin/teststack" "${CASE_ROOT}/strip-commands" || {
+      echo "  build-stack did not strip the host-arch payload binary" >&2
+      exit 1
+    }
+    if grep -Fqx "${DATA_DIR}/src/debug/elf/testdata/gcc-riscv64-linux-exec" "${CASE_ROOT}/strip-commands"; then
+      echo "  strip selection included the foreign-architecture fixture" >&2
+      exit 1
+    fi
+    exit 0
+  ) || rc=$?
+  rm -rf "${root}"
+  report "build with foreign-arch ELF fixtures still packages" "${rc}"
+}
+
 main() {
   test_scaffold_only_payload_is_rejected
   test_scaffold_only_build_is_rejected
@@ -351,6 +486,9 @@ main() {
   test_strip_stack_payload_strips_only_elf_payloads
   test_strip_failure_aborts_packaging
   test_valid_build_strips_payload
+  test_strip_stack_payload_skips_foreign_arch_elf
+  test_strip_stack_payload_strips_arm64_host_elf
+  test_foreign_arch_fixture_build_still_packages
 
   echo
   echo "${passed} passed, ${failed} failed"

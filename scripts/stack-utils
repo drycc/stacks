@@ -73,14 +73,33 @@ function strip-stack-payload() {
   # behaviour is unchanged. Relocatable objects (later linking needs
   # their symbol tables), static archives, scripts and symlinks are
   # skipped via their file(1) types.
-  local path file_type
+  #
+  # Foreign-architecture ELF files are skipped as well: they are payload
+  # data rather than binaries that run on the stack (go's source tree
+  # ships riscv64/ppc64be test fixtures under src/**/testdata), and the
+  # native strip cannot parse them, so attempting to strip them would
+  # abort the build. Host binaries carry the host machine string in
+  # their file(1) output; unknown buildfarm architectures keep the
+  # strip-all-ELF behaviour above.
+  local path file_type host_machine
+  case "${OS_ARCH}" in
+    amd64) host_machine="x86-64" ;;
+    arm64) host_machine="ARM aarch64" ;;
+    *) host_machine="" ;;
+  esac
   while IFS= read -r -d '' path; do
     file_type=$(file --brief "${path}")
     case "${file_type}" in
-      "ELF "*executable*|"ELF "*"shared object"*)
-        strip "${path}" || return 1
-        ;;
+      "ELF "*executable*|"ELF "*"shared object"*) ;;
+      *) continue ;;
     esac
+    if [ -n "${host_machine}" ]; then
+      case "${file_type}" in
+        *"${host_machine}"*) ;;
+        *) continue ;;
+      esac
+    fi
+    strip "${path}" || return 1
   done < <(find "${DATA_DIR}" -type f -print0)
 }
 

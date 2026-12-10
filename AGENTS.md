@@ -32,9 +32,14 @@ lock the pattern with a tag-pattern test.
 `build-stack` (in `scripts/stack-utils`) runs `strip-stack-payload`
 between the dependency scan and packaging: every ELF executable and
 shared object under `${DATA_DIR}` is stripped, selected by `file(1)`
-type. Relocatable objects (`.o`), static archives (`.a`), scripts and
-symlinks are skipped, and a strip failure aborts the build before
-packaging.
+type. Relocatable objects (`.o`), static archives (`.a`), scripts,
+symlinks and **foreign-architecture ELF files** are skipped, and a
+strip failure aborts the build before packaging. Foreign-arch ELF
+files are skipped because they are payload data, not host binaries
+(go's source tree ships riscv64/ppc64be test fixtures under
+`src/**/testdata`), and the native strip cannot parse them; the host
+machine string (`x86-64`/`ARM aarch64` from `file(1)`) gates the
+selection.
 
 - Do **not** add `strip`/`strip-<stack>-binaries` calls to individual
   `stacks/*/build.sh` — the central pass already covers the payload,

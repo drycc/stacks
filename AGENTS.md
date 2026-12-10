@@ -27,6 +27,14 @@ alphabetic prefix and stops at the first digit. A tag like
 match only tags whose prefix strips cleanly (the `v1.25.0` style) and
 lock the pattern with a tag-pattern test.
 
+Also watch out for stacks whose binaries are not GitHub release
+assets: upstream tags can land days before the artifacts are
+uploaded (mountpoint-s3 publishes to S3 only when the release is
+cut, and S3 answers anonymous requests for missing keys with 403
+AccessDenied, not 404). Give those entries a `source_url` so
+discovery HEAD-checks the real download URL and skips tags whose
+artifacts are not published yet.
+
 ## Binary stripping is central, never per-stack
 
 `build-stack` (in `scripts/stack-utils`) runs `strip-stack-payload`

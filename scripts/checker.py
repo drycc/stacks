@@ -422,6 +422,13 @@ repo_info_table = {
         "type": "github",
         "owner": "awslabs",
         "match": r"^v[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
+        # Binaries are published on Amazon S3 when the GitHub release is
+        # cut, days after the v-tag lands; probe one arch as the
+        # published proxy.
+        "source_url": (
+            "https://s3.amazonaws.com/mountpoint-s3-release/{version}/"
+            "x86_64/mount-s3-{version}-x86_64.tar.gz"
+        ),
     },
     "clickhouse": {
         "name": "ClickHouse",
@@ -639,7 +646,10 @@ def _github_candidates(stack, info, session):
                 allow_redirects=True,
                 timeout=30,
             )
-            if source_response.status_code == 404:
+            # Missing keys on public-read buckets answer 403 AccessDenied
+            # (S3 does not 404), e.g. a git tag pushed before its release
+            # archive is uploaded; both statuses mean "not published yet".
+            if source_response.status_code in (403, 404):
                 continue
             source_response.raise_for_status()
         candidates.append({

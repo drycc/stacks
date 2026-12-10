@@ -310,6 +310,57 @@ class TelegrafDiscoveryTest(unittest.TestCase):
         )
 
 
+class MountpointS3DiscoveryTest(unittest.TestCase):
+    """mountpoint-s3 pushes the v-tag before publishing binaries: tag
+    v1.26.0 existed on GitHub while the release tarball was still absent
+    from s3.amazonaws.com/mountpoint-s3-release, and S3 answers
+    anonymous requests for missing keys with 403 AccessDenied instead
+    of 404. Discovery must skip the tag until the archive is published,
+    so the build is only requested once its download URL works."""
+
+    EDGES = [
+        edge("v1.26.0", "a7", "2026-12-08T20:00:00Z"),
+        edge("v1.25.0", "a6", "2026-12-01T20:00:00Z"),
+    ]
+    SOURCE_1_26_0 = (
+        "https://s3.amazonaws.com/mountpoint-s3-release/1.26.0/"
+        "x86_64/mount-s3-1.26.0-x86_64.tar.gz"
+    )
+    SOURCE_1_25_0 = (
+        "https://s3.amazonaws.com/mountpoint-s3-release/1.25.0/"
+        "x86_64/mount-s3-1.25.0-x86_64.tar.gz"
+    )
+
+    def setUp(self):
+        self._orig_requests = checker.requests
+        checker.requests = StrictRequests()
+
+    def tearDown(self):
+        checker.requests = self._orig_requests
+
+    def test_skips_tag_while_s3_archive_is_missing(self):
+        session = github_session(
+            self.EDGES,
+            heads={
+                self.SOURCE_1_26_0: {"status_code": 403},
+                self.SOURCE_1_25_0: {"status_code": 200},
+            },
+        )
+        candidates = checker.discover_candidates("mountpoint-s3", session=session)
+        self.assertEqual(
+            [candidate["version"] for candidate in candidates],
+            ["1.25.0"],
+        )
+
+    def test_source_server_errors_abort_discovery(self):
+        session = github_session(
+            self.EDGES,
+            heads={self.SOURCE_1_26_0: {"status_code": 500}},
+        )
+        with self.assertRaisesRegex(RuntimeError, "HTTP 500"):
+            checker.discover_candidates("mountpoint-s3", session=session)
+
+
 class UrlDiscoveryTest(unittest.TestCase):
     URL_STACK = "fakeurl"
     URL_INFO = {

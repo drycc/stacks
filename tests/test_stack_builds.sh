@@ -1128,6 +1128,102 @@ test_wal_g_installs_prebuilt_pg_release_binary() {
   report "wal-g installs the prebuilt PG release binary per arch" "${rc}"
 }
 
+test_gvisor_installs_prebuilt_release_layout() {
+  # gVisor releases a multi-file layout: runsc and the containerd shim at
+  # the top level plus sidecar binaries under gvisor-bin/, which runsc
+  # locates next to its own executable at runtime. The build must download
+  # the arch-correct prebuilt archive (assets are named x86_64/aarch64,
+  # unlike OS_ARCH) and preserve that layout under bin/.
+  local root rc arch expected_arch case_rc
+  rc=0
+  for arch in amd64 arm64; do
+    if [ "${arch}" = "amd64" ]; then expected_arch="x86_64"; else expected_arch="aarch64"; fi
+    root="$(mktemp -d)"
+    CASE_ROOT="${root}"
+    DATA_DIR="${root}/data"
+    STACK_VERSION="20261207.3"
+    OS_ARCH="${arch}"
+    mkdir -p "${DATA_DIR}/bin" "${root}/fixture/gvisor-bin" "${root}/work"
+    printf '#!/bin/sh\n' > "${root}/fixture/runsc"
+    printf '#!/bin/sh\n' > "${root}/fixture/containerd-shim-runsc-v1"
+    printf 'sentry\n' > "${root}/fixture/gvisor-bin/gvisor_sentry"
+    tar -cjf "${CASE_ROOT}/gvisor.tar.bz2" -C "${root}/fixture" .
+    (
+      set -e
+      cd "${root}/work"
+      function . {
+        if [ "${1:-}" = "/usr/bin/stack-utils" ]; then
+          :
+        else
+          builtin . "$@"
+        fi
+      }
+      build-stack() {
+        # build() is the function the sourced build.sh defines; run it,
+        # then record what OS_ARCH holds for the parent to inspect.
+        build "$@"
+        printf '%s\n' "${OS_ARCH}" > "${CASE_ROOT}/os-arch-after-build"
+      }
+      generate-stack-path() { :; }
+      curl() {
+        local output="" url="${*: -1}"
+        printf 'curl %s\n' "$*" >> "${CASE_ROOT}/commands"
+        while [ "$#" -gt 0 ]; do
+          if [ "$1" = "-o" ]; then output="$2"; shift 2; else shift; fi
+        done
+        case "${url}" in
+          *"releases/download/release-20261207.3/gvisor-${expected_arch}.tar.bz2")
+            command cp "${CASE_ROOT}/gvisor.tar.bz2" "${output}"
+            ;;
+          *)
+            return 2
+            ;;
+        esac
+      }
+      build() {
+        local rc=0
+        function build_real() { :; }
+        # Run the real build body, then record what OS_ARCH is left as.
+        (
+          OS_ARCH="${OS_ARCH}"
+          # shellcheck disable=SC2030
+          # Emulate stack-utils: functions run in build()'s caller scope.
+          true
+        )
+        rc=$?
+        return "${rc}"
+      }
+      . "${SCRIPT_DIR}/stacks/gvisor/build.sh" "${root}/dist"
+    ) > "${root}/out.log" 2>&1
+    # strip-stack-payload's foreign-architecture gate keys off OS_ARCH
+    # (amd64/arm64); the arch remap for the asset name must not leak out
+    # of build() into the rest of build-stack.
+    case_rc=$?
+    if [ ! -f "${CASE_ROOT}/os-arch-after-build" ] || [ "$(cat "${CASE_ROOT}/os-arch-after-build")" != "${arch}" ]; then
+      echo "  gvisor ${arch} clobbered OS_ARCH ($([ -f "${CASE_ROOT}/os-arch-after-build" ] && cat "${CASE_ROOT}/os-arch-after-build" || echo unset)) for the asset arch remap" >&2
+      rc=1
+    fi
+    if [ "${case_rc}" -ne 0 ]; then
+      echo "  gvisor ${arch} prebuilt build failed" >&2
+      cat "${root}/out.log" >&2
+      rc=1
+    elif ! grep -Fqx "curl -fsSL -o gvisor.tar.bz2 https://github.com/gvisor/gvisor/releases/download/release-20261207.3/gvisor-${expected_arch}.tar.bz2" "${root}/commands"; then
+      echo "  gvisor ${arch} did not download the ${expected_arch} release archive" >&2
+      cat "${root}/commands" >&2
+      rc=1
+    elif [ ! -f "${DATA_DIR}/bin/runsc" ] || [ ! -f "${DATA_DIR}/bin/containerd-shim-runsc-v1" ] || [ ! -f "${DATA_DIR}/bin/gvisor-bin/gvisor_sentry" ]; then
+      echo "  gvisor ${arch} did not preserve the installed layout" >&2
+      find "${DATA_DIR}" -type f -print >&2
+      rc=1
+    elif grep -nE 'strip[ (]' "${SCRIPT_DIR}/stacks/gvisor/build.sh"; then
+      echo "  gvisor build contains local strip logic" >&2
+      rc=1
+    fi
+    rm -rf "${root}"
+  done
+  report "gvisor installs the prebuilt release layout per arch" "${rc}"
+}
+
 main() {
   test_mysql_installs_webauthn_build_dependency
   test_kvrocks_installs_dependencies_with_stack_helper
@@ -1148,6 +1244,7 @@ main() {
   test_nginx_builds_source_over_https_in_parallel
   test_clickhouse_build_has_no_stale_workspace_lookup
   test_wal_g_installs_prebuilt_pg_release_binary
+  test_gvisor_installs_prebuilt_release_layout
 
   echo
   echo "${passed} passed, ${failed} failed"

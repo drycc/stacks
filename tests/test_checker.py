@@ -210,6 +210,22 @@ class HaproxyDiscoveryTest(unittest.TestCase):
         )
 
 
+class GvisorDiscoveryTest(unittest.TestCase):
+    def test_discovers_normalized_point_releases(self):
+        self.assertIn("gvisor", checker.repo_info_table)
+        edges = [
+            edge("release-20261207.3", "a3", "2026-12-10T12:32:33Z"),
+            edge("release-20261207.2", "a2", "2026-12-09T11:05:29Z"),
+            edge("release-20261207", "a1", "2026-12-08T10:00:00Z"),  # unmatched
+        ]
+        candidates = checker.discover_candidates("gvisor", session=github_session(edges))
+        self.assertEqual(
+            [candidate["version"] for candidate in candidates],
+            ["20261207.3", "20261207.2"],
+        )
+        self.assertEqual(candidates[0]["upstream"], "release-20261207.3")
+
+
 class MongodbDiscoveryTest(unittest.TestCase):
     def test_skips_versions_that_require_unavailable_openssl1(self):
         edges = [
@@ -493,6 +509,45 @@ class WalGTagPatternTest(unittest.TestCase):
         for tag in ["v2.0.2-rc1", "v3.0.10.", "v1.1", "3.0.10", "v3.0"]:
             with self.subTest(tag=tag):
                 self.assertIsNone(re.fullmatch(self.pattern, tag))
+
+
+class GvisorTagPatternTest(unittest.TestCase):
+    """gVisor tags point releases as release-<yyyymmdd>.<n>. The leading
+    alphabetic prefix strips cleanly (normalize_version stops at the first
+    digit), so "release-20261207.3" normalizes to "20261207.3". The pattern
+    must reject tags without the point-release component or with pre-release
+    suffixes: build.sh reconstructs the download URL as
+    release-${STACK_VERSION}, so a version those tags normalize to has no
+    published archive."""
+
+    def setUp(self):
+        self.pattern = checker.repo_info_table["gvisor"]["match"]
+
+    def test_matches_stable_release_tags(self):
+        for tag in [
+            "release-20261207.0",
+            "release-20261207.3",
+            "release-20261123.2",
+            "release-20250101.10",
+        ]:
+            with self.subTest(tag=tag):
+                self.assertIsNotNone(re.fullmatch(self.pattern, tag))
+
+    def test_rejects_unstable_or_malformed_tags(self):
+        for tag in [
+            "release-20261207",
+            "20261207.3",
+            "release-20261207.3-rc1",
+            "release-20261207.3.4",
+            "master",
+        ]:
+            with self.subTest(tag=tag):
+                self.assertIsNone(re.fullmatch(self.pattern, tag))
+
+    def test_normalizes_to_the_point_release_version(self):
+        self.assertEqual(
+            checker.normalize_version("release-20261207.3"), "20261207.3"
+        )
 
 
 class VersionSeriesTest(unittest.TestCase):

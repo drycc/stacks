@@ -102,6 +102,12 @@ repo_info_table = {
         "owner": "grafana",
         "match": r"^v[0-9]{1,}\.[0-9]{1,}\.[0-9]{1,}$",
     },
+    "gvisor": {
+        "name": "gvisor",
+        "type": "github",
+        "owner": "gvisor",
+        "match": r"^release-[0-9]{1,}\.[0-9]{1,}$",
+    },
     "haproxy": {
         "name": "haproxy",
         "type": "github",
